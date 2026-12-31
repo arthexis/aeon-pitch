@@ -87,6 +87,16 @@ def quantize(events, settings):
     return notes
 
 
+def collision_notice(events, notes, settings):
+    """Only same-grid onsets reduce the event count in quantize()."""
+    hidden = len(events) - len(notes)
+    if not hidden:
+        return ""
+    count = "1 ataque oculto" if hidden == 1 else f"{hidden} ataques ocultos"
+    hint = " Prueba una rejilla más fina." if settings.grid < max(GRIDS) else ""
+    return f"{count} por coincidencia de inicio en 1/{settings.grid}.{hint}"
+
+
 def edit(notes, settings, index, replacement):
     """Commit the displayed grid as a new, non-overlapping editable take."""
     changed = list(notes)

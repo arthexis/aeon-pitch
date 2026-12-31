@@ -1,9 +1,10 @@
 import argparse
+import sys
 from pathlib import Path
 
 from .audio import transcribe
 from .export import write_midi, write_xml
-from .score import GRIDS, METERS, Settings, quantize
+from .score import GRIDS, METERS, Settings, collision_notice, quantize
 
 
 def main(argv=None):
@@ -27,12 +28,17 @@ def main(argv=None):
         xml = Path(str(prefix) + ".musicxml")
         if midi.exists() or xml.exists():
             parser.error("La salida ya existe. Elige otro prefijo con --output.")
-        notes = quantize(transcribe(args.audio), settings)
+        events = transcribe(args.audio)
+        notes = quantize(events, settings)
+        notice = collision_notice(events, notes, settings)
+        if notice:
+            print(f"Aviso: {notice} Se exportan solo las notas visibles.", file=sys.stderr)
         if not notes:
             parser.error("No se detectaron notas.")
         write_midi(midi, notes, settings)
         write_xml(xml, notes, settings)
-        print(f"{len(notes)} notas · {midi} · {xml}")
+        count = "1 nota" if len(notes) == 1 else f"{len(notes)} notas"
+        print(f"{count} · {midi} · {xml}")
     except Exception as exc:
         parser.exit(1, f"Aeon Pitch: {exc}\n")
     return 0

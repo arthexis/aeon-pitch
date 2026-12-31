@@ -1,11 +1,13 @@
 """Spanish Tk desktop editor. Only the explicit Record command opens input."""
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from . import audio, staff
 from .export import write_midi, write_xml
-from .score import GRIDS, METERS, Settings, Span, edit, name, parse_pitch, quantize
+from .score import (GRIDS, METERS, Settings, Span, collision_notice, edit, name,
+                    parse_pitch, quantize)
 
 
 class Editor:
@@ -17,6 +19,7 @@ class Editor:
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.settings = settings
         self.events = []
+        self.history = deque(maxlen=50)
         self.recorder = audio.Recorder()
         self.worker = ThreadPoolExecutor(max_workers=1)
         self.controls = []
@@ -85,6 +88,9 @@ class Editor:
         self.midi = self.button(exports, "Exportar MIDI", lambda: self.save(".mid", write_midi))
         self.xml = self.button(exports, "Exportar MusicXML",
                                lambda: self.save(".musicxml", write_xml))
+        self.undo_button = self.button(exports, "Deshacer", self.undo)
+        self.notice = ttk.Label(exports, foreground="#8a4600", wraplength=425)
+        self.notice.pack(side="left", padx=6)
         self.refresh()
 
     def field(self, row, title, var, options=None):
@@ -106,6 +112,7 @@ class Editor:
         self.busy = busy
         for widget in self.controls:
             widget.state(["disabled" if busy else "!disabled"])
+        self.sync_undo()
         self.stop.state(["!disabled" if self.recorder.stream is not None else "disabled"])
 
     def confirm(self):
@@ -156,6 +163,7 @@ class Editor:
                 if not events:
                     raise ValueError("No se detectaron notas. Prueba con una voz más clara.")
                 self.events = events
+                self.history.clear()
                 self.dirty = True
                 self.refresh()
                 self.status.set(f"{len(self.notes)} notas · selecciona una para corregirla.")
@@ -172,6 +180,8 @@ class Editor:
 
     def refresh(self):
         self.notes = quantize(self.events, self.settings)
+        self.sync_undo()
+        self.notice.configure(text=collision_notice(self.events, self.notes, self.settings))
         self.listing.delete(*self.listing.get_children())
         step = self.settings.step
         self.units.configure(text=f"Inicio desde 0 y duración en pasos de 1/{self.settings.grid}")
@@ -216,15 +226,36 @@ class Editor:
                 end = start + int(self.length.get()) * self.settings.step
                 replacement = Span(start, end, parse_pitch(self.pitch.get()))
             index = None if action == "add" else int(ids[0])
-            self.events = edit(self.notes, self.settings, index, replacement)
+            changed = edit(self.notes, self.settings, index, replacement)
         except (ValueError, OverflowError) as exc:
             messagebox.showerror("Edición", str(exc))
             return
+        notice = collision_notice(self.events, self.notes, self.settings)
+        if notice and not messagebox.askyesno(
+                "Coincidencia de ataques",
+                f"{notice}\nLa edición conservará solo las notas visibles. "
+                "Puedes usar Deshacer para recuperar la toma anterior. ¿Continuar?",
+                default=messagebox.NO):
+            return
+        # Edits replace the list and Event is immutable, so snapshots need no deep copy.
+        self.history.append(self.events)
+        self.events = changed
         self.dirty = True
         self.refresh()
         self.status.set("Edición aplicada. Exporta la partitura para conservarla.")
         if replacement:
             self.select(self.notes.index(replacement))
+
+    def sync_undo(self):
+        self.undo_button.state(["!disabled" if self.history and not self.busy else "disabled"])
+
+    def undo(self):
+        if self.busy or not self.history:
+            return
+        self.events = self.history.pop()
+        self.dirty = True
+        self.refresh()
+        self.status.set("Edición deshecha. Se mantiene la rejilla actual.")
 
     def save(self, extension, writer):
         if not self.notes:
