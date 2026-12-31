@@ -21,7 +21,7 @@ uv pip compile pyproject.toml --python-version 3.10 --python-platform windows --
 
 ## Verificación pendiente de escritorio
 
-1. En Windows x64 limpio, seguir el README y ejecutar la suite. Confirmar que se ejecutan también las dos pruebas de ventana. Comprobar que el indicador de micrófono permanece apagado al iniciar y al importar.
+1. En Windows x64 limpio, seguir el README y ejecutar la suite. Confirmar que se ejecutan también las pruebas de ventana, incluidos el aviso de colisión y Deshacer. Comprobar que el indicador de micrófono permanece apagado al iniciar y al importar.
 2. Con permiso del usuario, grabar una frase propia con una pausa. Comprobar Parar, el límite automático y el cierre durante una grabación. Repetir con permiso denegado y verificar que sigue disponible la importación.
 3. Cambiar una altura y una duración, añadir otra nota, silenciarla y alternar entre 3/4 y 6/8. Exportar y abrir ambos archivos en programas independientes. Revisar silencios, ligaduras, tempo y compases.
 4. Repetir sin conexión una vez instaladas las dependencias. Verificar la limpieza del WAV temporal tras éxito y error. No adjuntar grabaciones ni rutas personales a incidencias.
