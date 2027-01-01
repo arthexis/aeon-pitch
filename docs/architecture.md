@@ -4,13 +4,15 @@
 
 Tkinter y ttk permiten mantener en Python la interfaz, el procesamiento y las pruebas. Incluyen controles nativos y un lienzo suficiente para revisar una línea melódica. PySide6 sería útil para un editor más complejo, pero aumenta el tamaño de instalación. WinUI requeriría otra pila de desarrollo y un puente al motor. Ninguna de estas dos opciones se instala en P0.
 
-La [distribución Basic Pitch 0.4.0](https://pypi.org/pypi/basic-pitch/0.4.0/json) declara ONNX Runtime para Windows con Python anterior a 3.11. A partir de 3.11 solicita TensorFlow anterior a 2.15.1 fuera de macOS. Elegimos CPython 3.10 x64 en un entorno exclusivo para validar ONNX sin TensorFlow. Esta versión de Python es una restricción temporal del prototipo. Antes de distribuir, migrar a una versión mantenida de Python y revisar el empaquetado de la inferencia.
+### Python 3.12 y ONNX
 
-El modelo ONNX se incluye en el paquete de Basic Pitch y se elige de manera explícita en cada plataforma. En Linux el paquete también instala TFLite. Sus avisos sobre CoreML o TensorFlow ausentes son esperables. NumPy 1.26.4 evita conflictos binarios con componentes antiguos. Resampy 0.4.2 importa pkg_resources, por lo que se limita setuptools. Mido y SoundFile ya son dependencias transitivas y se declaran porque se usan directamente. Sounddevice proporciona la captura de audio. En Windows sus ruedas incluyen PortAudio. El archivo de restricciones de Windows fija versiones de ejecución, no hashes ni herramientas de compilación aislada. Para regenerarlo desde un entorno con uv se usó
+El destino de Aeon Pitch es CPython 3.12 x64 con Tk en Windows. El [paquete oficial de Spotify 0.4.0](https://pypi.org/project/basic-pitch/0.4.0/) enumera compatibilidad hasta 3.11. En Windows declara TensorFlow desde Python 3.11 y lo limita a versiones anteriores a 2.15.1. No hay rueda compatible de esa serie para CPython 3.12 x64 en Windows. El extra ONNX por sí solo no elimina el requisito de TensorFlow.
 
-```
-uv pip compile pyproject.toml --python-version 3.10 --python-platform windows --exclude-newer 2026-02-01 --no-header --no-annotate -o requirements-win.txt
-```
+`tools/launch.py` descarga el archivo fuente 0.4.0 de PyPI, comprueba su SHA-256 antes de extraerlo en un directorio temporal y prepara allí la versión local `0.4.0+aeon.onnx.1`. Solo modifica el pyproject de la dependencia, con una nota de modificación. Declara ONNX Runtime obligatorio y acota el requisito predeterminado de TensorFlow a Python 3.11. No modifica el código de inferencia, los pesos, LICENSE ni NOTICE. No se redistribuye la dependencia en el repositorio. La compatibilidad del conjunto se comprueba en Aeon Pitch y no implica soporte oficial de Spotify para 3.12.
+
+El lanzador instala ambos proyectos locales en una misma resolución de pip con las restricciones de `requirements-win.txt`. Una instalación directa con `pip install .` sin preparar la versión local de Basic Pitch no basta. NumPy 1.26.4 y ONNX Runtime 1.21.1 tienen ruedas para 3.12. Resampy 0.4.2 importa pkg_resources, por lo que se conserva setuptools anterior a 81. Las restricciones fijan las versiones de ejecución de Windows, no los entornos de construcción aislados.
+
+La marca de preparación se escribe en `.venv` tras una instalación y un `pip check` satisfactorios. Se calcula sobre el código de la aplicación, el preparador, pyproject y las restricciones. En cada apertura se comprueban la marca, las versiones instaladas y la coherencia de dependencias. Windows CI invoca el batch desde fuera de la carpeta, prueba un fallo de preparación, el arranque limpio y la reutilización con el índice de pip desactivado. Después ejecuta la suite contra el paquete instalado, incluidas las pruebas Tk y la CLI con audio sintético.
 
 ## Flujo de datos
 
@@ -26,4 +28,4 @@ uv pip compile pyproject.toml --python-version 3.10 --python-platform windows --
 3. Cambiar una altura y una duración, añadir otra nota, silenciarla y alternar entre 3/4 y 6/8. Exportar y abrir ambos archivos en programas independientes. Revisar silencios, ligaduras, tempo y compases.
 4. Repetir sin conexión una vez instaladas las dependencias. Verificar la limpieza del WAV temporal tras éxito y error. No adjuntar grabaciones ni rutas personales a incidencias.
 
-Una prueba de tonos confirma el recorrido técnico y no estima precisión de transcripción vocal. Antes de distribuir hay que evaluar errores de octava, respiraciones y cambios de tempo con material propio autorizado, revisar las licencias del paquete final y resolver la actualización de Python.
+Una prueba de tonos confirma el recorrido técnico y no estima precisión de transcripción vocal. Antes de distribuir hay que evaluar errores de octava, respiraciones y cambios de tempo con material propio autorizado, revisar las licencias del paquete final.

@@ -124,7 +124,11 @@ class Editor:
         try:
             self.recorder.start()
         except Exception as exc:
-            messagebox.showerror("Micrófono", str(exc))
+            messagebox.showerror(
+                "Micrófono",
+                "No se pudo iniciar la grabación. Revisa la entrada predeterminada y los "
+                "permisos de micrófono de Windows. Puedes importar WAV o FLAC.\n\n"
+                + str(exc))
             return
         self.lock(True)
         self.status.set("● Grabando · pulsa Parar antes de 60 s o se detendrá automáticamente.")

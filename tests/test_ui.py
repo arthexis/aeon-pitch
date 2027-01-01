@@ -129,6 +129,18 @@ class DesktopTest(unittest.TestCase):
         self.assertEqual(confirm.call_count, 3)
         self.assertIsNone(app.recorder.stream)
 
+    @patch("aeon_pitch.ui.messagebox.showerror")
+    def test_missing_microphone_keeps_import_available(self, error):
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        app = ui.Editor(root, ui.Settings(120))
+        self.addCleanup(app.worker.shutdown)
+        with patch.object(app.recorder, "start", side_effect=OSError("No device")):
+            app.record.invoke()
+        self.assertIn("permisos de micrófono", error.call_args.args[1])
+        self.assertTrue(app.load.instate(["!disabled"]))
+        self.assertIsNone(app.recorder.stream)
+
     def wait(self, root, app):
         import time
         deadline = time.monotonic() + 5
