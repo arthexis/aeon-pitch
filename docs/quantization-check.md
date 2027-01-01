@@ -13,7 +13,7 @@ Desde la raíz del proyecto con la propuesta aplicada y el entorno instalado, pa
 .\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0,'tests'); from test_collision import short_tones; from aeon_pitch.audio import transcribe_capture; print([(s, transcribe_capture(short_tones(s), 22050)) for s in (0, .14)])"
 ```
 
-Resultado observado localmente con Basic Pitch 0.4.0 y ONNX, CPython 3.10 en Linux. Los tiempos de salida se comprobaron leyendo los eventos note_on del MIDI exportado por la CLI instalada.
+Resultado observado localmente con Basic Pitch 0.4.0 y ONNX, la versión original del prototipo en Linux. Los tiempos de salida se comprobaron leyendo los eventos note_on del MIDI exportado por la CLI instalada.
 
 | Silencio inicial | Eventos brutos por orden de inicio | MIDI a 1/8 | MIDI a 1/16 |
 |---|---|---|---|
