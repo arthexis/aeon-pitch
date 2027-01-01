@@ -29,3 +29,15 @@ La marca de preparación se escribe en `.venv` tras una instalación y un `pip c
 4. Repetir sin conexión una vez instaladas las dependencias. Verificar la limpieza del WAV temporal tras éxito y error. No adjuntar grabaciones ni rutas personales a incidencias.
 
 Una prueba de tonos confirma el recorrido técnico y no estima precisión de transcripción vocal. Antes de distribuir hay que evaluar errores de octava, respiraciones y cambios de tempo con material propio autorizado, revisar las licencias del paquete final.
+
+## Mediciones de audio
+
+Prueba local de referencia con CPython 3.12 en Linux y los dos tonos sintéticos de 2,4 s de `tests/test_audio.py`. En el proceso inicial, importar Basic Pitch tomó 1,355 s, construir la primera sesión ONNX 0,060 s e inferir 0,900 s. Recrear la sesión cuatro veces añadió entre 0,025 y 0,069 s por ejecución. Las cinco inferencias con la misma sesión tardaron entre 0,030 y 0,046 s cada una. Estos valores dependen del procesador, las cachés de disco y la entrada. No permiten estimar el tiempo de una grabación por su cantidad de notas.
+
+Por ello se conserva una sesión ONNX por proceso con carga diferida. El editor hace el trabajo en un único hilo auxiliar después de Parar o Importar. En otro proceso, con la nueva implementación y el mismo WAV, la primera transcripción tardó 1,59 s y las siguientes 0,03 s cada una, sin ventana ni captura. La prueba de Windows `test_synthetic_capture_cold_and_warm` imprime el recorrido completo desde Parar en una captura simulada hasta el dibujo en Tk. No hay precarga, envío de grabaciones ni telemetría.
+
+El reloj monotónico separa cierre de captura y WAV temporal (o preparación de archivo), carga del motor, inferencia, cálculo de niveles, espera del hilo gráfico y cuantización con dibujo. Las cifras se redondean a centésimas de segundo. El tiempo de captura en vivo se calcula aparte, dividiendo las muestras recibidas entre la frecuencia de entrada.
+
+Durante la toma se examinan los bloques nuevos cada 60 ms. La barra de RMS de −72 a 0 dBFS tiene subida rápida y caída gradual. Se presentan RMS y pico sin suavizar con suelo de −90 dBFS. La indicación de saturación se activa a −0,1 dBFS. Tras 0,5 s sin bloques se avisa de la ausencia de muestras. El nivel por nota se mide en el intervalo original, antes de cuantizar, promediando canales para estéreo. No se suprimen segmentos de audio. Basta con retener las detecciones crudas y su RMS en memoria para cambiar el umbral sin conservar otra copia de la voz.
+
+La reproducción escribe bloques de hasta 1024 muestras mono en el dispositivo de salida. Cada nota usa una sinusoide con rampas de 5 ms y límites absolutos en muestras para evitar deriva acumulativa. La parada se comprueba entre bloques, por lo que la latencia real también depende del controlador. La prueba automática usa una salida simulada. Comprobar en hardware real la respuesta del medidor, el umbral en una habitación con ruido, el volumen de escucha y la latencia de parada.

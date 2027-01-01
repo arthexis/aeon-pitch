@@ -50,6 +50,7 @@ class Event:
     end: float
     pitch: int
     strength: float = 1.0
+    rms_db: float | None = None
 
     def __post_init__(self):
         if not (0 <= self.start < self.end <= 600 and 12 <= self.pitch <= 127
@@ -62,6 +63,12 @@ class Span:
     start: int
     end: int
     pitch: int | None
+
+
+def above_noise(events, threshold):
+    """Filter whole detections by measured audio level, never by model confidence."""
+    return [event for event in events
+            if threshold is None or event.rms_db is None or event.rms_db >= threshold]
 
 
 def quantize(events, settings):
@@ -93,7 +100,7 @@ def collision_notice(events, notes, settings):
     if not hidden:
         return ""
     count = "1 ataque oculto" if hidden == 1 else f"{hidden} ataques ocultos"
-    hint = " Prueba una rejilla más fina." if settings.grid < max(GRIDS) else ""
+    hint = " Prueba 1/16." if settings.grid < max(GRIDS) else ""
     return f"{count} por coincidencia de inicio en 1/{settings.grid}.{hint}"
 
 

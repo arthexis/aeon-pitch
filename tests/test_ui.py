@@ -1,3 +1,4 @@
+import gc
 import os
 import sys
 import tkinter as tk
@@ -12,6 +13,12 @@ from aeon_pitch.score import Event, Span
 
 @unittest.skipUnless(sys.platform == "win32" or os.environ.get("DISPLAY"), "requires desktop")
 class DesktopTest(unittest.TestCase):
+    def setUp(self):
+        # Collect reference cycles from previous editors on Tk's owning thread.
+        # Cleanups run LIFO: join the worker, destroy its window, then collect.
+        gc.collect()
+        self.addCleanup(gc.collect)
+
     def test_entrypoint(self):
         with patch.object(tk.Tk, "mainloop", lambda root: (root.update(), root.destroy())):
             self.assertEqual(__main__.main([]), 0)
@@ -141,9 +148,112 @@ class DesktopTest(unittest.TestCase):
         self.assertTrue(app.load.instate(["!disabled"]))
         self.assertIsNone(app.recorder.stream)
 
-    def wait(self, root, app):
+    @patch("aeon_pitch.ui.messagebox.showerror")
+    def test_fine_grid_filter_and_undo(self, error):
+        root, app = self.open_collision()
+        app.finer.invoke()
+        root.update()
+        self.assertEqual(app.grid.get(), "16")
+        self.assertEqual(len(app.notes), 2)
+        app.raw = (Event(.14, .30, 57, .52, -60), Event(.34, .55, 64, .57, -20))
+        app.events = list(app.raw)
+        app.noise.set("-40")
+        app.threshold_box.event_generate("<<ComboboxSelected>>")
+        root.update()
+        self.assertEqual([n.pitch for n in app.notes], [64])
+        self.assertIn("toma: 1", app.notice.cget("text"))
+        app.restore.invoke()
+        root.update()
+        self.assertEqual(app.events, list(app.raw))
+        app.undo_button.invoke()
+        self.assertEqual(app.noise.get(), "-40")
+        self.assertEqual([n.pitch for n in app.notes], [64])
+        app.undo_button.invoke()
+        self.assertEqual(len(app.notes), 2)
+        app.select(0)
+        root.update()
+        app.remove.invoke()
+        root.update()
+        with patch.object(ui.messagebox, "askyesno", return_value=False):
+            app.noise.set("-40")
+            app.threshold_box.event_generate("<<ComboboxSelected>>")
+            root.update()
+        self.assertEqual(app.noise.get(), "Sin filtro")
+        self.assertEqual(len(app.notes), 1)
+        with patch.object(ui.messagebox, "askyesno", return_value=True):
+            app.restore.invoke()
+            root.update()
+        self.assertEqual(app.events, list(app.raw))
+        app.undo_button.invoke()
+        self.assertEqual(len(app.notes), 1)
+        error.assert_not_called()
+
+    @patch("aeon_pitch.ui.messagebox.showerror")
+    def test_audition_and_stop_buttons(self, error):
+        import threading
+        root, app = self.open_collision()
+        started = threading.Event()
+
+        def play(player, notes, settings, index):
+            started.set()
+            player.cancel.wait(3)
+
+        with patch.object(ui.playback.Player, "run", autospec=True, side_effect=play) as output:
+            for button, index in [(app.listen, 0), (app.play_all, None)]:
+                started.clear()
+                button.invoke()
+                self.assertTrue(started.wait(1))
+                self.assertEqual(output.call_args.args[-1], index)
+                self.assertTrue(app.record.instate(["disabled"]))
+                self.assertTrue(app.halt.instate(["!disabled"]))
+                app.halt.invoke()
+                self.wait(root, app)
+                self.assertTrue(app.record.instate(["!disabled"]))
+                self.assertTrue(app.halt.instate(["disabled"]))
+        error.assert_not_called()
+
+    @patch("aeon_pitch.ui.messagebox.askyesno", return_value=True)
+    @patch("aeon_pitch.ui.messagebox.showerror")
+    def test_synthetic_capture_cold_and_warm(self, error, confirm):
+        from test_audio import exercise
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        app = ui.Editor(root, ui.Settings(120))
+        self.addCleanup(app.worker.shutdown)
+        root.update()
+        device = MagicMock()
+        device.query_devices.return_value = {"default_samplerate": 22050}
+        samples = exercise().astype("float32").reshape(-1, 1)
+        ui.audio.model.cache_clear()
+        for label in ("Carga inicial", "Motor reutilizado"):
+            with patch.dict(sys.modules, sounddevice=device):
+                app.record.invoke()
+                callback = device.InputStream.call_args.kwargs["callback"]
+                callback(samples, len(samples), None, False)
+                root.after_cancel(app.timer)
+                app.watch()
+                self.assertGreater(float(app.volume["value"]), 0)
+                self.assertAlmostEqual(float(app.buffer["value"]), 2.4)
+                self.assertIn("pico", app.level.get())
+                # Disable simulated input before allowing model imports on the worker.
+            app.stop.invoke()
+            ticks = []
+            root.after(1, lambda: ticks.append(True))
+            self.wait(root, app, timeout=180)
+            root.update()
+            self.assertTrue(ticks)
+            self.assertIn(label, app.details.get())
+            self.assertIn("Partitura", app.details.get())
+            self.assertIn("Captura", app.details.get())
+            print(app.details.get(), flush=True)
+            self.assertTrue({57, 64}.issubset(n.pitch for n in app.notes))
+            self.assertTrue(all(event.rms_db is not None for event in app.raw))
+            self.assertIsNone(app.recorder.stream)
+        error.assert_not_called()
+
+    def wait(self, root, app, timeout=5):
         import time
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + timeout
         while app.busy and time.monotonic() < deadline:
             root.update()
             time.sleep(.01)
