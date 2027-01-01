@@ -196,8 +196,10 @@ class Editor:
         self.volume.configure(value=0)
         self.level.set("Finalizando captura…")
 
+        recorder = self.recorder
+
         def finalize(*, timing):
-            data, rate = self.recorder.stop()
+            data, rate = recorder.stop()
             timing.frames = (len(data), rate)
             return audio.transcribe_capture(data, rate, timing=timing)
 

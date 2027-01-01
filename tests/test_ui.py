@@ -1,3 +1,4 @@
+import gc
 import os
 import sys
 import tkinter as tk
@@ -12,6 +13,12 @@ from aeon_pitch.score import Event, Span
 
 @unittest.skipUnless(sys.platform == "win32" or os.environ.get("DISPLAY"), "requires desktop")
 class DesktopTest(unittest.TestCase):
+    def setUp(self):
+        # Collect reference cycles from previous editors on Tk's owning thread.
+        # Cleanups run LIFO: join the worker, destroy its window, then collect.
+        gc.collect()
+        self.addCleanup(gc.collect)
+
     def test_entrypoint(self):
         with patch.object(tk.Tk, "mainloop", lambda root: (root.update(), root.destroy())):
             self.assertEqual(__main__.main([]), 0)
