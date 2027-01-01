@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.mid
+*.musicxml
+*.aeon.json
